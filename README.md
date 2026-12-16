@@ -2,7 +2,7 @@
 
 **Machine-learning intrusion detection for AWS VPC Flow Logs, with a live SOC dashboard.**
 
-![Python](https://img.shields.io/badge/Python-3.11+-3776AB?logo=python&logoColor=white)
+[![Tests](https://github.com/mohamedojaheen/cloudguard/actions/workflows/ci.yml/badge.svg)](https://github.com/mohamedojaheen/cloudguard/actions/workflows/ci.yml) ![Python](https://img.shields.io/badge/Python-3.11+-3776AB?logo=python&logoColor=white)
 ![PyTorch](https://img.shields.io/badge/PyTorch-autoencoders-EE4C2C?logo=pytorch&logoColor=white)
 ![XGBoost](https://img.shields.io/badge/XGBoost-classifier-337AB7)
 ![Django](https://img.shields.io/badge/Django-dashboard-092E20?logo=django&logoColor=white)
