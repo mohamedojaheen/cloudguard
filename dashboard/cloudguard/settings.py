@@ -23,7 +23,7 @@ SECRET_KEY = os.environ.get(
 DEBUG = os.environ.get('DJANGO_DEBUG', 'True') == 'True'
 
 # Add your EC2 public IP or domain here before deployment.
-# Example: ALLOWED_HOSTS = ['203.0.113.56', 'cloudguard.yourdomain.com']
+# Example: ALLOWED_HOSTS = ['REDACTED', 'cloudguard.yourdomain.com']
 ALLOWED_HOSTS_ENV = os.environ.get('DJANGO_ALLOWED_HOSTS', '')
 ALLOWED_HOSTS = ALLOWED_HOSTS_ENV.split(',') if ALLOWED_HOSTS_ENV else ['localhost', '127.0.0.1']
 
@@ -159,3 +159,28 @@ STATIC_URL  = 'static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'  # needed for collectstatic on EC2
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Email & Caching Configuration
+# ─────────────────────────────────────────────────────────────────────────────
+
+# Local memory cache is perfect for cooldown timers
+CACHES = {
+    'default': {
+        'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+        'LOCATION': 'cloudguard-alert-cache',
+    }
+}
+
+# Remove or comment out this line:
+# # Critical alerts are emailed. Credentials come from the environment only; without them
+# messages are printed to the console instead of being sent.
+EMAIL_HOST          = os.environ.get('EMAIL_HOST', 'smtp.gmail.com')
+EMAIL_PORT          = int(os.environ.get('EMAIL_PORT', '587'))
+EMAIL_USE_TLS       = True
+EMAIL_HOST_USER     = os.environ.get('EMAIL_HOST_USER', '')
+EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', '')
+EMAIL_BACKEND       = ('django.core.mail.backends.smtp.EmailBackend' if EMAIL_HOST_PASSWORD
+                       else 'django.core.mail.backends.console.EmailBackend')
+DEFAULT_FROM_EMAIL  = EMAIL_HOST_USER or 'cloudguard@example.com'
+ALERT_EMAIL_TO      = os.environ.get('ALERT_EMAIL_TO', 'analyst@example.com')

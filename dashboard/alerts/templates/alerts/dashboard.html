@@ -3,299 +3,308 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>CloudGuard Dashboard</title>
+    <title>CloudGuard | Next-Gen SOC</title>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <style>
         :root {
-            --bg-dark: #0f1219;
-            --card-bg: #161b22;
-            --card-border: #242c38;
-            --primary-blue: #00d4ff;
-            --primary-red: #ff4d4d;
-            --primary-orange: #ffa502;
-            --primary-green: #3fb950;
-            --text-main: #ffffff;
-            --text-muted: #8b949e;
+            --bg-dark: #050b14;
+            --panel-bg: linear-gradient(180deg, #0d1627 0%, #080d1a 100%);
+            --neon-blue: #00f3ff;
+            --neon-red: #ff003c;
+            --neon-orange: #ff9d00;
+            --neon-green: #00ff88;
+            --text-main: #e2e8f0;
+            --text-muted: #64748b;
         }
 
         * { box-sizing: border-box; margin: 0; padding: 0; }
-        body { background-color: var(--bg-dark); font-family: 'Segoe UI', sans-serif; color: var(--text-main); padding: 20px; }
+        body { background-color: var(--bg-dark); font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; color: var(--text-main); padding: 20px; overflow-x: hidden; }
 
-        .dashboard { display: flex; flex-direction: column; gap: 20px; max-width: 1600px; margin: 0 auto; }
-        .main-content { display: grid; grid-template-columns: 280px 1fr 340px; gap: 20px; align-items: start; }
-        @media (max-width: 1200px) { .main-content { grid-template-columns: 1fr 1fr; } .right-column { grid-column: span 2; } }
+        /* Glowing Header */
+        .header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 25px; }
+        .logo { font-size: 28px; font-weight: 900; color: var(--neon-blue); text-shadow: 0 0 15px rgba(0, 243, 255, 0.6); display: flex; align-items: center; gap: 12px; letter-spacing: 1px; }
+        
+        /* KPI Pills */
+        .top-metrics { display: flex; gap: 20px; }
+        .metric-pill { background: var(--panel-bg); border: 1px solid rgba(0, 243, 255, 0.3); padding: 12px 25px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; box-shadow: 0 0 15px rgba(0, 243, 255, 0.1); min-width: 160px; }
+        .metric-pill.critical { border-color: rgba(255, 0, 60, 0.5); box-shadow: 0 0 15px rgba(255, 0, 60, 0.2); }
+        .metric-label { font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 5px; }
+        .metric-value { font-size: 22px; font-weight: bold; }
+        .text-blue { color: var(--neon-blue); text-shadow: 0 0 10px rgba(0, 243, 255, 0.5); }
+        .text-red { color: var(--neon-red); text-shadow: 0 0 10px rgba(255, 0, 60, 0.5); }
 
-        .header { display: flex; align-items: center; justify-content: space-between; padding-bottom: 10px; border-bottom: 1px solid var(--card-border); flex-wrap: wrap; gap: 20px; }
-        .logo { font-size: 24px; font-weight: bold; display: flex; align-items: center; gap: 10px; color: var(--primary-blue); text-shadow: 0 0 10px rgba(0,212,255,0.4); }
-        .top-metrics { display: flex; gap: 15px; flex-wrap: wrap; }
-        .metric-pill { background: #1f2530; border: 1px solid var(--card-border); padding: 10px 20px; border-radius: 8px; display: flex; flex-direction: column; align-items: center; min-width: 140px; }
-        .metric-pill.critical { border-color: rgba(255,77,77,0.5); background: rgba(255,77,77,0.08); }
-        .metric-pill.high     { border-color: rgba(255,165,2,0.5); background: rgba(255,165,2,0.08); }
-        .metric-label { font-size: 12px; color: var(--text-muted); margin-bottom: 4px; }
-        .metric-value { font-size: 18px; font-weight: bold; }
-        .text-blue  { color: var(--primary-blue); }
-        .text-red   { color: var(--primary-red); }
-        .text-orange{ color: var(--primary-orange); }
+        /* Main Grid Layout */
+        .dashboard-grid { display: grid; grid-template-columns: 320px 1fr; gap: 25px; margin-bottom: 25px; }
+        
+        /* Glowing Cards */
+        .card { background: var(--panel-bg); border: 2px solid #1a2642; border-radius: 16px; padding: 20px; position: relative; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5); }
+        .card::before { content: ''; position: absolute; top: -2px; left: -2px; right: -2px; bottom: -2px; background: linear-gradient(45deg, transparent, var(--neon-blue), transparent); z-index: -1; border-radius: 18px; opacity: 0.3; }
+        .card-title { font-size: 15px; font-weight: 700; color: #fff; margin-bottom: 20px; text-transform: uppercase; letter-spacing: 1.5px; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 10px; }
 
-        .card { background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 12px; padding: 15px; margin-bottom: 20px; }
-        .card-title { font-size: 14px; font-weight: 600; margin-bottom: 15px; color: var(--text-main); }
+        /* Charts */
+        .chart-container { height: 220px; width: 100%; position: relative; }
+        .main-chart-area { height: 380px; width: 100%; }
 
-        .chart-container { height: 200px; width: 100%; position: relative; }
-        .main-chart-area { height: 300px; width: 100%; }
+        /* Side-by-Side Feeds */
+        .feed-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 25px; }
+        
+        .feed-container { display: flex; flex-direction: column; gap: 12px; height: 450px; overflow-y: auto; padding-right: 10px; }
+        .feed-container::-webkit-scrollbar { width: 6px; }
+        .feed-container::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); border-radius: 3px; }
 
-        /* Alert feed */
-        .alert-feed { display: flex; flex-direction: column; gap: 10px; }
-        .alert-card { background: rgba(255,255,255,0.03); border: 1px solid var(--card-border); border-left: 3px solid var(--primary-blue); padding: 12px; border-radius: 4px; font-size: 12px; }
-        .alert-card.critical { border-left-color: var(--primary-red);    background: linear-gradient(90deg, rgba(255,77,77,0.08) 0%, transparent 100%); }
-        .alert-card.high     { border-left-color: var(--primary-orange);  background: linear-gradient(90deg, rgba(255,165,2,0.08) 0%, transparent 100%); }
-        .alert-card.medium   { border-left-color: #a371f7;               background: linear-gradient(90deg, rgba(163,113,247,0.08) 0%, transparent 100%); }
-        .alert-header { display: flex; justify-content: space-between; margin-bottom: 6px; font-weight: bold; color: #fff; }
-        .alert-details { color: var(--text-muted); line-height: 1.7; }
-        .alert-details span.val { color: #c9d1d9; }
+        /* Alert Cards */
+        .alert-card { background: rgba(0, 0, 0, 0.4); border: 1px solid #1a2642; padding: 15px; border-radius: 8px; font-size: 12px; transition: transform 0.2s; backdrop-filter: blur(5px); display: flex; flex-direction: column; gap: 8px; }
+        .alert-card:hover { transform: translateX(5px); }
+        
+        /* Threat Card Styling */
+        .card-threat { border-left: 4px solid var(--neon-red); background: linear-gradient(90deg, rgba(255, 0, 60, 0.1) 0%, transparent 100%); }
+        /* Normal Card Styling */
+        .card-normal { border-left: 4px solid var(--neon-green); background: linear-gradient(90deg, rgba(0, 255, 136, 0.1) 0%, transparent 100%); }
 
-        /* Score bar */
-        .score-bar-wrap { margin-top: 6px; background: #0d1117; border-radius: 4px; height: 4px; overflow: hidden; }
-        .score-bar { height: 4px; border-radius: 4px; transition: width 0.3s; }
+        .alert-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255,255,255,0.05); padding-bottom: 6px; }
+        .alert-title { font-weight: bold; font-size: 14px; letter-spacing: 0.5px; }
+        
+        .alert-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; line-height: 1.6; }
+        .alert-grid span.lbl { color: var(--text-muted); }
+        .alert-grid span.val { color: #fff; font-family: monospace; font-size: 13px; }
 
-        /* Action badge */
-        .badge { display: inline-block; padding: 1px 7px; border-radius: 4px; font-size: 10px; font-weight: 600; text-transform: uppercase; margin-left: 6px; }
-        .badge-drop    { background: rgba(255,77,77,0.15);  color: var(--primary-red);    border: 1px solid rgba(255,77,77,0.4); }
-        .badge-alert   { background: rgba(255,165,2,0.15); color: var(--primary-orange); border: 1px solid rgba(255,165,2,0.4); }
-        .badge-monitor { background: rgba(0,212,255,0.1);  color: var(--primary-blue);   border: 1px solid rgba(0,212,255,0.3); }
+        .reason-box { background: rgba(0,0,0,0.5); padding: 8px; border-radius: 4px; border: 1px dashed rgba(255,255,255,0.1); color: #94a3b8; font-style: italic; font-size: 11px; margin-top: 4px; word-break: break-word; }
 
-        /* Log terminal */
-        .log-terminal { background-color: #000; border-radius: 8px; height: 250px; overflow-y: scroll; padding: 10px; font-family: monospace; font-size: 11px; border: 1px solid var(--card-border); margin-top: 20px; }
-        .log-entry { margin-bottom: 6px; padding-bottom: 6px; border-bottom: 1px dashed #1e2530; word-wrap: break-word; }
-        .log-time { color: var(--text-muted); }
-        .log-vpc  { color: var(--primary-blue); }
-        .log-ct   { color: var(--primary-orange); }
-        .log-msg  { color: #d1d5db; }
-
-        /* Reason tooltip */
-        .reason-text { font-size: 10px; color: #6e7681; margin-top: 4px; font-style: italic; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 290px; }
+        /* Custom glow for center panel */
+        .glow-panel { border-color: rgba(0, 243, 255, 0.4); box-shadow: 0 0 30px rgba(0, 243, 255, 0.1), inset 0 0 20px rgba(0, 243, 255, 0.05); }
+        .glow-panel-red { border-color: rgba(255, 0, 60, 0.4); box-shadow: 0 0 30px rgba(255, 0, 60, 0.1), inset 0 0 20px rgba(255, 0, 60, 0.05); }
     </style>
 </head>
 <body>
 
-<div class="dashboard">
-    <div class="header">
-        <div class="logo">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-            </svg>
-            CloudGuard
+<div class="header">
+    <div class="logo">
+        <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>
+        </svg>
+        CLOUDGUARD
+    </div>
+    <div class="top-metrics">
+        <div class="metric-pill">
+            <span class="metric-label">Total Events Evaluated</span>
+            <span class="metric-value text-blue" id="val-alerts">0</span>
         </div>
-        <div class="top-metrics">
-            <div class="metric-pill">
-                <span class="metric-label">Total Alerts</span>
-                <span class="metric-value text-blue" id="val-alerts">0</span>
+        <div class="metric-pill critical">
+            <span class="metric-label">Critical Alerts (≥ 0.99)</span>
+            <span class="metric-value text-red" id="val-critical">0</span>
+        </div>
+        <div class="metric-pill">
+            <span class="metric-label">Normal Events (< 0.99)</span>
+            <span class="metric-value text-blue" style="color: var(--neon-green); text-shadow: 0 0 10px var(--neon-green);" id="val-allowed">0</span>
+        </div>
+    </div>
+</div>
+
+<div class="dashboard-grid">
+    <div style="display: flex; flex-direction: column; gap: 25px;">
+        <div class="card">
+            <div class="card-title">Top Source IPs</div>
+            <div class="chart-container">
+                <canvas id="donutChart"></canvas>
             </div>
-            <div class="metric-pill critical">
-                <span class="metric-label">Critical</span>
-                <span class="metric-value text-red" id="val-critical">0</span>
-            </div>
-            <div class="metric-pill high">
-                <span class="metric-label">High</span>
-                <span class="metric-value text-orange" id="val-high">0</span>
-            </div>
-            <div class="metric-pill">
-                <span class="metric-label">Logs Processed</span>
-                <span class="metric-value text-blue" id="val-logs">0</span>
+        </div>
+        <div class="card">
+            <div class="card-title">Avg Score by IP</div>
+            <div class="chart-container">
+                <canvas id="barChart"></canvas>
             </div>
         </div>
     </div>
 
-    <div class="main-content">
-
-        <!-- LEFT: charts -->
-        <div class="left-column">
-            <div class="card">
-                <div class="card-title">Top Source IPs</div>
-                <div class="chart-container">
-                    <canvas id="donutChart"></canvas>
-                </div>
-            </div>
-            <div class="card">
-                <div class="card-title">Anomaly Score by IP</div>
-                <div class="chart-container">
-                    <canvas id="barChart"></canvas>
-                </div>
-            </div>
+    <div class="card glow-panel">
+        <div class="card-title">Real-Time Anomaly Detection (Threshold: 0.99)</div>
+        <div class="main-chart-area">
+            <canvas id="mainChart"></canvas>
         </div>
+    </div>
+</div>
 
-        <!-- CENTER: main line chart + log terminal -->
-        <div>
-            <div class="card">
-                <div class="card-title">Real-Time Anomaly Scores</div>
-                <div class="main-chart-area">
-                    <canvas id="mainChart"></canvas>
-                </div>
-            </div>
-            <div class="card" style="margin-top:0;">
-                <div class="card-title">Raw Log Stream</div>
-                <div class="log-terminal" id="log-terminal">
-                    <div style="color:var(--text-muted)">Waiting for log ingestion...</div>
-                </div>
-            </div>
+<div class="feed-grid">
+    <div class="card">
+        <div class="card-title" style="color: var(--neon-green); border-bottom-color: rgba(0,255,136,0.2);">
+            ✅ Normal Activity Feed
         </div>
-
-        <!-- RIGHT: alert feed -->
-        <div class="right-column">
-            <h3 style="font-size:15px; margin-bottom:12px;">Hybrid Alert Feed</h3>
-            <div class="alert-feed" id="alert-feed-container">
-                <div style="font-size:12px; color:var(--text-muted);">Waiting for alerts...</div>
-            </div>
+        <div class="feed-container" id="normal-feed">
+            <div style="color:var(--text-muted); font-style: italic;">Waiting for telemetry...</div>
         </div>
+    </div>
 
+    <div class="card glow-panel-red">
+        <div class="card-title" style="color: var(--neon-red); border-bottom-color: rgba(255,0,60,0.2);">
+            🛑 Critical Threat Feed
+        </div>
+        <div class="feed-container" id="threat-feed">
+            <div style="color:var(--text-muted); font-style: italic;">Waiting for telemetry...</div>
+        </div>
     </div>
 </div>
 
 <script>
-    Chart.defaults.color = '#8b949e';
-    Chart.defaults.borderColor = '#242c38';
+    Chart.defaults.color = '#64748b';
+    Chart.defaults.borderColor = '#1a2642';
+    Chart.defaults.font.family = "'Segoe UI', sans-serif";
 
-    // Donut — top source IPs by alert count
+    // 1. Donut Chart
     const donutChart = new Chart(document.getElementById('donutChart'), {
         type: 'doughnut',
-        data: { labels: [], datasets: [{ data: [], backgroundColor: ['#ff4d4d','#ffa502','#00d4ff','#3fb950'], borderWidth: 0 }] },
-        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { boxWidth: 10 } } } }
+        data: { labels: [], datasets: [{ data: [], backgroundColor: ['#ff003c','#00f3ff','#ff9d00','#00ff88'], borderWidth: 0, hoverOffset: 4 }] },
+        options: { cutout: '75%', responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { color: '#e2e8f0', usePointStyle: true, padding: 20 } } } }
     });
 
-    // Bar — avg anomaly score per IP
-    const barChart = new Chart(document.getElementById('barChart'), {
+    // 2. Bar Chart
+    const ctxBar = document.getElementById('barChart').getContext('2d');
+    let barGradient = ctxBar.createLinearGradient(0, 0, 0, 200);
+    barGradient.addColorStop(0, 'rgba(0, 243, 255, 0.8)');
+    barGradient.addColorStop(1, 'rgba(0, 243, 255, 0.1)');
+
+    const barChart = new Chart(ctxBar, {
         type: 'bar',
-        data: { labels: [], datasets: [{ label: 'Avg score', data: [], backgroundColor: 'rgba(255,77,77,0.5)', borderColor: '#ff4d4d', borderWidth: 1 }] },
-        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { min: 0, max: 1, display: true } } }
+        data: { labels: [], datasets: [{ label: 'Avg Score', data: [], backgroundColor: barGradient, borderRadius: 4 }] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { suggestedMin: 0.75, suggestedMax: 1.05, grid: { color: '#1a2642' } }, x: { grid: { display: false } } } }
     });
 
-    // Line — anomaly score over time (last 50 alerts)
-    const mainChart = new Chart(document.getElementById('mainChart'), {
+    // 3. Main Line Chart
+    const ctxMain = document.getElementById('mainChart').getContext('2d');
+    let lineGradient = ctxMain.createLinearGradient(0, 0, 0, 400);
+    lineGradient.addColorStop(0, 'rgba(255, 0, 60, 0.5)');
+    lineGradient.addColorStop(1, 'rgba(0, 243, 255, 0.05)');
+
+    const mainChart = new Chart(ctxMain, {
         type: 'line',
         data: {
             labels: [],
             datasets: [
-                { label: 'Anomaly score', data: [], borderColor: '#ff4d4d', backgroundColor: 'rgba(255,77,77,0.08)', fill: true, tension: 0.3, pointRadius: 2 },
-                { label: 'Threshold (0.5)', data: [], borderColor: '#ffa502', borderDash: [4,3], borderWidth: 1, pointRadius: 0, fill: false }
+                { 
+                    label: 'Anomaly Score', 
+                    data: [], 
+                    borderColor: '#00f3ff', 
+                    backgroundColor: lineGradient, 
+                    fill: true, 
+                    tension: 0.4, 
+                    borderWidth: 3,
+                    pointBackgroundColor: '#fff',
+                    pointBorderColor: '#ff003c',
+                    pointRadius: 3,
+                    pointHoverRadius: 6
+                },
+                { 
+                    label: 'Critical Threshold (0.99)', 
+                    data: [], 
+                    borderColor: '#ff003c', 
+                    borderDash: [5, 5], 
+                    borderWidth: 2, 
+                    pointRadius: 0, 
+                    fill: false 
+                }
             ]
         },
         options: {
             responsive: true, maintainAspectRatio: false, animation: { duration: 0 },
-            scales: { y: { min: 0, max: 1 } },
-            plugins: { legend: { display: true, labels: { boxWidth: 10 } } }
+            scales: { 
+                y: { 
+                    suggestedMin: 0.75, 
+                    suggestedMax: 1.02, 
+                    grid: { color: '#1a2642' }, 
+                    ticks: { color: '#00f3ff' } 
+                },
+                x: { grid: { color: '#1a2642' } }
+            },
+            plugins: { legend: { display: true, labels: { color: '#e2e8f0', usePointStyle: true } } }
         }
     });
-
-    function actionBadge(action) {
-        const cls = action === 'DROP' ? 'badge-drop' : action === 'ALERT' ? 'badge-alert' : 'badge-monitor';
-        return `<span class="badge ${cls}">${action}</span>`;
-    }
-
-    function scoreColor(score) {
-        if (score >= 0.8) return '#ff4d4d';
-        if (score >= 0.5) return '#ffa502';
-        return '#00d4ff';
-    }
-
-    function cardClass(severity) {
-        if (severity === 'CRITICAL') return 'critical';
-        if (severity === 'HIGH')     return 'high';
-        if (severity === 'MEDIUM')   return 'medium';
-        return '';
-    }
 
     function fetchTelemetry() {
         fetch('/api/alerts/latest/')
             .then(r => r.json())
             .then(data => {
-                // Alert and log text comes from network input, so escape it before rendering.
+                // Alert text comes from network input, so escape it before rendering.
                 const esc = v => String(v).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-                const clean = o => Object.fromEntries(
-                    Object.entries(o).map(([k, v]) => [k, typeof v === 'string' ? esc(v) : v]));
-                const alerts = data.alerts.map(clean);
-                const logs   = data.logs.map(clean);
-                const stats  = data.stats;
+                data.alerts = data.alerts.map(a => Object.fromEntries(
+                    Object.entries(a).map(([k, v]) => [k, typeof v === 'string' ? esc(v) : v])));
+                const allAlerts = data.alerts;
+                
+                const threats = allAlerts.filter(a => a.anomaly_score >= 0.99);
+                const normals = allAlerts.filter(a => a.anomaly_score < 0.99);
 
-                // Metric pills — use server-side totals not slice length
-                document.getElementById('val-alerts').innerText   = stats.total_alerts;
-                document.getElementById('val-critical').innerText = stats.critical_count;
-                document.getElementById('val-high').innerText     = stats.high_count;
-                document.getElementById('val-logs').innerText     = stats.total_logs;
+                // Top Metrics (Server totals)
+                if (data.stats) {
+                    document.getElementById('val-alerts').innerText = data.stats.total_alerts.toLocaleString(); 
+                    document.getElementById('val-critical').innerText = data.stats.critical_count.toLocaleString();
+                    document.getElementById('val-allowed').innerText = data.stats.normal_count.toLocaleString();
+                }
 
-                // Aggregate by IP
+                // IP Analytics Logic
                 const ipCounts = {}, ipScores = {};
-                alerts.forEach(a => {
+                allAlerts.forEach(a => {
                     ipCounts[a.source_ip] = (ipCounts[a.source_ip] || 0) + 1;
                     ipScores[a.source_ip] = (ipScores[a.source_ip] || []);
                     ipScores[a.source_ip].push(a.anomaly_score);
                 });
                 const topIps = Object.keys(ipCounts).sort((a,b) => ipCounts[b] - ipCounts[a]).slice(0,4);
-                const avgScore = ip => {
-                    const arr = ipScores[ip];
-                    return (arr.reduce((s,v) => s+v, 0) / arr.length).toFixed(3);
-                };
+                const avgScore = ip => (ipScores[ip].reduce((s,v) => s+v, 0) / ipScores[ip].length).toFixed(3);
 
-                // Update donut
+                // Update Analytics Charts
                 donutChart.data.labels = topIps;
                 donutChart.data.datasets[0].data = topIps.map(ip => ipCounts[ip]);
                 donutChart.update();
 
-                // Update bar — avg anomaly score per IP
                 barChart.data.labels = topIps;
                 barChart.data.datasets[0].data = topIps.map(avgScore);
                 barChart.update();
 
-                // Update line — anomaly score over time
-                const reversed = [...alerts].reverse();
+                // Update Line Chart (Limit to 40 points for horizontal spacing)
+                const chartAlerts = allAlerts.slice(0, 40);
+                const reversed = [...chartAlerts].reverse();
+                
                 mainChart.data.labels = reversed.map(a => a.timestamp.split(' ')[1]);
                 mainChart.data.datasets[0].data = reversed.map(a => a.anomaly_score);
-                mainChart.data.datasets[1].data = reversed.map(() => 0.5);
+                mainChart.data.datasets[0].segment = {
+                    borderColor: ctx => ctx.p1DataIndex >= 0 && reversed[ctx.p1DataIndex].anomaly_score >= 0.99 ? '#ff003c' : '#00f3ff'
+                };
+                mainChart.data.datasets[1].data = reversed.map(() => 0.99);
                 mainChart.update();
 
-                // Alert feed — show all new pipeline fields
-                const container = document.getElementById('alert-feed-container');
-                if (alerts.length === 0) {
-                    container.innerHTML = '<div style="font-size:12px;color:var(--text-muted)">Waiting for alerts...</div>';
-                    return;
-                }
-                container.innerHTML = alerts.slice(0, 12).map(a => {
-                    const pct  = Math.round(a.anomaly_score * 100);
-                    const col  = scoreColor(a.anomaly_score);
-                    return `
-                    <div class="alert-card ${cardClass(a.severity)}">
+                // Build Detailed Alert Cards
+                const buildCard = (a, isThreat) => `
+                    <div class="alert-card ${isThreat ? 'card-threat' : 'card-normal'}">
                         <div class="alert-header">
-                            <span>${a.anomaly_type}${actionBadge(a.action)}</span>
-                            <span style="font-size:10px;color:var(--text-muted)">${a.timestamp.split(' ')[1]}</span>
+                            <div class="alert-title" style="color: ${isThreat ? 'var(--neon-red)' : 'var(--neon-green)'}">
+                                ${a.anomaly_type || 'Event Detected'}
+                            </div>
+                            <div style="color: var(--text-muted); font-size: 11px;">${a.timestamp.split(' ')[1]}</div>
                         </div>
-                        <div class="alert-details">
-                            Source: <span class="val">${a.source_ip}</span><br>
-                            Severity: <span class="val">${a.severity}</span> &nbsp;|&nbsp; Score: <span class="val" style="color:${col}">${a.anomaly_score}</span><br>
-                            Bytes: <span class="val">${a.bytes_transferred.toLocaleString()}</span> &nbsp;|&nbsp; pkt/s: <span class="val">${a.packets_per_second}</span>
+                        <div class="alert-grid">
+                            <div><span class="lbl">ID:</span> <span class="val">${a.id || 'N/A'}</span></div>
+                            <div><span class="lbl">Severity:</span> <span class="val">${a.severity}</span></div>
+                            <div><span class="lbl">Source:</span> <span class="val">${a.source_ip}</span></div>
+                            <div><span class="lbl">Score:</span> <span class="val" style="color: ${isThreat ? 'var(--neon-red)' : 'var(--neon-green)'}">${a.anomaly_score.toFixed(3)}</span></div>
+                            <div><span class="lbl">Volume:</span> <span class="val">${(a.bytes_transferred || 0).toLocaleString()} B</span></div>
+                            <div><span class="lbl">Rate:</span> <span class="val">${a.packets_per_second || 0} pkt/s</span></div>
                         </div>
-                        <div class="score-bar-wrap"><div class="score-bar" style="width:${pct}%;background:${col}"></div></div>
-                        <div class="reason-text">${a.reason || '—'}</div>
+                        ${a.reason ? `<div class="reason-box">Detail: ${a.reason}</div>` : ''}
                     </div>`;
-                }).join('');
 
-                // Log terminal
-                const logEl = document.getElementById('log-terminal');
-                if (logs.length === 0) {
-                    logEl.innerHTML = '<div style="color:var(--text-muted)">Waiting for log ingestion...</div>';
-                    return;
-                }
-                logEl.innerHTML = logs.map(log => {
-                    const cls = log.source === 'VPCFlowLog' ? 'log-vpc' : 'log-ct';
-                    return `<div class="log-entry">
-                        <span class="log-time">[${log.timestamp}]</span>
-                        <span class="${cls}">[${log.source}]</span>
-                        <span class="log-msg">${log.message}</span>
-                    </div>`;
-                }).join('');
+                // Populate Feeds
+                const threatContainer = document.getElementById('threat-feed');
+                threatContainer.innerHTML = threats.length 
+                    ? threats.slice(0, 100).map(a => buildCard(a, true)).join('') 
+                    : '<div style="color:var(--text-muted);">No critical alerts detected.</div>';
+
+                const normalContainer = document.getElementById('normal-feed');
+                normalContainer.innerHTML = normals.length 
+                    ? normals.slice(0, 100).map(a => buildCard(a, false)).join('') 
+                    : '<div style="color:var(--text-muted);">No normal traffic logs available.</div>';
             })
             .catch(e => console.error('Telemetry fetch error:', e));
     }
 
     fetchTelemetry();
-    setInterval(fetchTelemetry, 1500);
+    setInterval(fetchTelemetry, 100);
 </script>
 </body>
 </html>

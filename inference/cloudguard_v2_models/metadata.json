@@ -1,0 +1,100 @@
+{
+  "version": "2.2",
+  "created_date": "2026-05-18T14:40:45.590180",
+  "pytorch_available": true,
+  "training_data": {
+    "normal_samples": 68209,
+    "attack_samples": 59936,
+    "total_samples": 68897
+  },
+  "feature_schema": [
+    "duration",
+    "packet_rate",
+    "byte_rate",
+    "bytes_per_packet",
+    "is_accepted",
+    "is_rejected",
+    "is_privileged_port",
+    "is_high_port",
+    "is_tcp",
+    "is_udp",
+    "is_icmp",
+    "flag_syn",
+    "flag_ack",
+    "flag_rst",
+    "flag_fin",
+    "flag_psh",
+    "flag_urg",
+    "syn_ack_flow",
+    "syn_only",
+    "src_is_private",
+    "dst_is_private",
+    "flows_per_window",
+    "unique_ports_window",
+    "avg_bytes_window",
+    "unique_dst_ports_per_src",
+    "syn_to_ack_ratio_per_src",
+    "rejected_ratio_per_src",
+    "flow_count_per_src_window",
+    "short_flow_ratio",
+    "bytes_per_packet_std_dev",
+    "abnormal_flags_per_window"
+  ],
+  "classes": [
+    "Hydra_BruteForce",
+    "Nmap_SYN_Scan",
+    "Normal",
+    "Reconnaissance",
+    "SYN_Flood"
+  ],
+  "scaler_type": "RobustScaler",
+  "performance": {
+    "best_model": "Ensemble",
+    "accuracy": 0.9998548621190131,
+    "f1_score": 0.9998529074000773,
+    "cohen_kappa": 0.9914645933928644
+  },
+  "zero_day_engine": {
+    "type": "calibrated_detector_fusion",
+    "detectors": [
+      "OneClassSVM",
+      "PCA_Reconstruction",
+      "MLP_Autoencoder",
+      "Transformer_Autoencoder",
+      "EllipticEnvelope"
+    ],
+    "threshold": 0.9944646464646465,
+    "metrics": {
+      "accuracy": 0.9959361393323658,
+      "recall": 1.0,
+      "precision": 0.6781609195402298,
+      "f1": 0.8082191780821918
+    }
+  },
+  "attack_metadata": {
+    "attack_date": "2026-05-01",
+    "kali_ip": "REDACTED",
+    "windows": [
+      {
+        "label": "Nmap_SYN_Scan",
+        "start": "17:14:00",
+        "end": "17:15:00"
+      },
+      {
+        "label": "Nmap_Aggressive",
+        "start": "17:16:00",
+        "end": "17:17:00"
+      },
+      {
+        "label": "SYN_Flood",
+        "start": "17:18:00",
+        "end": "17:20:00"
+      },
+      {
+        "label": "Hydra_BruteForce",
+        "start": "17:24:00",
+        "end": "17:27:00"
+      }
+    ]
+  }
+}

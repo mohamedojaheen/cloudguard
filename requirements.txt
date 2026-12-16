@@ -4,7 +4,8 @@ joblib
 matplotlib
 numpy
 pandas
-scikit-learn
+requests
+scikit-learn==1.6.1
 seaborn
 torch
 xgboost

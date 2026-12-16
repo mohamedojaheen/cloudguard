@@ -4,8 +4,6 @@ __pycache__/
 venv/
 .env
 *.sqlite3
-*.pkl
-*.pt
 *.log
 *.log.gz
 *.csv

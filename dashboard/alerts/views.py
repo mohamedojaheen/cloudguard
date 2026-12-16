@@ -1,7 +1,10 @@
 from django.http import JsonResponse
+from django.conf import settings
 from django.shortcuts import render
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
+from django.core.mail import send_mail
+from django.core.cache import cache
 import json
 import logging
 
@@ -9,59 +12,70 @@ from .models import Alert, RawLog
 
 logger = logging.getLogger('cloudguard')
 
-MAX_RAW_LOGS = 100  # keep the log table small
-
+MAX_RAW_LOGS = 100 
+COOLDOWN_SECONDS = 300  # 5 minutes
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Alert ingestion — called by Lambda after pipeline.predict()
+# Alert ingestion — called by Lambda / local Jupyter pipeline
 # ─────────────────────────────────────────────────────────────────────────────
 
 @csrf_exempt
 @require_http_methods(["POST"])
 def receive_alert(request):
-    """
-    Accepts the exact payload produced by pipeline.predict() in the S3 poller
-    and Lambda inference function.
-
-    Expected JSON body:
-    {
-        "src_ip":           "203.0.113.10",
-        "threat_level":     "CRITICAL",          # NORMAL / MEDIUM / HIGH / CRITICAL
-        "classification":   "SYN_Flood",         # Engine B label
-        "anomaly_score":    0.87,                # Engine A score
-        "action":           "DROP",              # MONITOR / ALERT / DROP
-        "reason":           "Engine A threshold exceeded + Engine B: SYN_Flood",
-        "bytes_transferred": 52400,              # from raw VPC flow field
-        "packets_per_second": 312.5             # packet_rate from feature engineering
-    }
-    """
     try:
         data = json.loads(request.body)
+        
+        src_ip = data.get('src_ip', 'Unknown')
+        severity = data.get('threat_level', 'NORMAL')
+        anomaly_type = data.get('classification', 'Unknown')
+        score = float(data.get('anomaly_score', 0.0))
 
         alert = Alert.objects.create(
-            source_ip         = data.get('src_ip', 'Unknown'),
-            anomaly_type      = data.get('classification', 'Unknown'),
-            severity          = data.get('threat_level', 'NORMAL'),
-            anomaly_score     = float(data.get('anomaly_score', 0.0)),
+            source_ip         = src_ip,
+            anomaly_type      = anomaly_type,
+            severity          = severity,
+            anomaly_score     = score,
             action            = data.get('action', 'MONITOR'),
             reason            = data.get('reason', ''),
             bytes_transferred = int(data.get('bytes_transferred', 0)),
             packets_per_second= float(data.get('packets_per_second', 0.0)),
         )
 
-        logger.info(
-            f"Alert saved: [{alert.severity}] {alert.anomaly_type} "
-            f"from {alert.source_ip} score={alert.anomaly_score:.3f}"
-        )
+        # --- EMAIL NOTIFICATION LOGIC ---
+        if alert.severity == 'CRITICAL':
+            cache_key = f"email_cooldown_{src_ip}"
+            
+            # If this cache key doesn't exist, the IP is not on cooldown
+            if not cache.get(cache_key):
+                # Send the email
+                send_mail(
+                    subject=f"🚨 [CloudGuard] CRITICAL Threat Detected: {src_ip}",
+                    message=(
+                        f"CloudGuard has intercepted a CRITICAL event.\n\n"
+                        f"Source IP: {src_ip}\n"
+                        f"Threat Type: {anomaly_type}\n"
+                        f"Anomaly Score: {score}\n"
+                        f"Action Taken: {alert.action}\n\n"
+                        f"Login to the dashboard to view full telemetry."
+                    ),
+                    from_email=settings.DEFAULT_FROM_EMAIL,
+                    recipient_list=[settings.ALERT_EMAIL_TO],
+                    fail_silently=True,
+                )
+                
+                # Set the cooldown flag in the cache for 300 seconds
+                cache.set(cache_key, True, COOLDOWN_SECONDS)
+                logger.info(f"Notification sent for {src_ip}. Cooldown activated.")
+            else:
+                logger.info(f"CRITICAL alert suppressed for {src_ip} (Cooldown Active).")
 
-        return JsonResponse({"status": "success", "id": alert.id}, status=201)
+        return JsonResponse({"status": "success", "id": alert.id}, status=201) # type: ignore
 
     except json.JSONDecodeError:
         return JsonResponse({"status": "error", "message": "Invalid JSON"}, status=400)
     except Exception as e:
         logger.error(f"receive_alert error: {e}")
         return JsonResponse({"status": "error", "message": str(e)}, status=400)
-
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Raw log ingestion — VPC flow log lines or any string message
@@ -70,15 +84,6 @@ def receive_alert(request):
 @csrf_exempt
 @require_http_methods(["POST"])
 def receive_log(request):
-    """
-    Accepts raw log lines for the terminal widget on the dashboard.
-
-    Expected JSON body:
-    {
-        "source":  "VPCFlowLog",
-        "message": "2 123456789012 eni-... ACCEPT OK"
-    }
-    """
     try:
         data = json.loads(request.body)
 
@@ -104,36 +109,27 @@ def receive_log(request):
         logger.error(f"receive_log error: {e}")
         return JsonResponse({"status": "error", "message": str(e)}, status=400)
 
-
 # ─────────────────────────────────────────────────────────────────────────────
-# Dashboard page
+# Dashboard page view
 # ─────────────────────────────────────────────────────────────────────────────
 
 def dashboard(request):
     return render(request, 'alerts/dashboard.html')
 
-
 # ─────────────────────────────────────────────────────────────────────────────
-# Telemetry API — polled by dashboard JS every 1500ms
+# Telemetry API — polled by dashboard JS every 500ms
 # ─────────────────────────────────────────────────────────────────────────────
 
 def get_recent_alerts(request):
     """
-    Returns the 50 most recent alerts and 20 most recent raw logs.
-    Supports optional severity filter: /api/alerts/latest/?severity=CRITICAL
+    Returns the most recent alerts and summary statistics.
+    Buffer set to 200 for better persistence on the frontend.
     """
-    severity_filter = request.GET.get('severity', None)
-
-    qs = Alert.objects.all()
-    if severity_filter:
-        qs = qs.filter(severity=severity_filter.upper())
-
-    alerts = qs.order_by('-timestamp')[:50]
-    logs   = RawLog.objects.order_by('-timestamp')[:20]
-
+    alerts = Alert.objects.all().order_by('-timestamp')[:200]
+    
     alert_data = [
         {
-            'id':                 alert.id,
+            'id':                 alert.id, # type: ignore
             'timestamp':          alert.timestamp.strftime("%Y-%m-%d %H:%M:%S"),
             'source_ip':          alert.source_ip,
             'anomaly_type':       alert.anomaly_type,
@@ -147,28 +143,16 @@ def get_recent_alerts(request):
         for alert in alerts
     ]
 
-    log_data = [
-        {
-            'timestamp': log.timestamp.strftime("%H:%M:%S"),
-            'source':    log.log_source,
-            'message':   log.event_message,
-        }
-        for log in logs
-    ]
-
-    # Summary stats for the metric pills
+    # Summary stats calculated from the ENTIRE database
     total      = Alert.objects.count()
-    critical   = Alert.objects.filter(severity='CRITICAL').count()
-    high       = Alert.objects.filter(severity='HIGH').count()
-    total_logs = RawLog.objects.count()
+    critical   = Alert.objects.filter(anomaly_score__gte=0.99).count()
+    normal     = Alert.objects.filter(anomaly_score__lt=0.99).count()
 
     return JsonResponse({
-        'alerts':      alert_data,
-        'logs':        log_data,
+        'alerts': alert_data,
         'stats': {
             'total_alerts':  total,
             'critical_count': critical,
-            'high_count':    high,
-            'total_logs':    total_logs,
+            'normal_count':  normal,
         }
     })

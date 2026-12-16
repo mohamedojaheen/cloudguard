@@ -10,15 +10,16 @@ os.environ["OPENBLAS_NUM_THREADS"] = "1"
 os.environ["MKL_NUM_THREADS"] = "1"
 os.environ["VECLIB_MAXIMUM_THREADS"] = "1"
 os.environ["NUMEXPR_NUM_THREADS"] = "1"
+os.environ["PYTHONWARNINGS"] = "ignore"  # Muzzles all parallel worker warnings
 
 import io
 import time
-import csv
 import math
 import hashlib
 import warnings
 import joblib
 import boto3
+import requests
 import numpy as np
 import pandas as pd
 import torch
@@ -31,15 +32,15 @@ warnings.filterwarnings('ignore', category=UserWarning)
 
 # ── CONFIG ────────────────────────────────────────────────────────
 LOG_GROUP        = '/cloudguard/flowlogs'
-ACCOUNT_ID       = os.environ.get('AWS_ACCOUNT_ID', '123456789012')
-REGION           = 'eu-central-1'
+ACCOUNT_ID       = os.environ.get('AWS_ACCOUNT_ID', '')
+REGION           = os.environ.get('AWS_REGION', 'eu-central-1')
 
 POLL_INTERVAL    = 1              # seconds between polling loops
 CW_DELAY_SEC     = 60             # 1-minute delay buffer for CloudWatch ingestion
-STATE_WINDOW_SEC = 60             # Only remember last 60 seconds of flow history
+STATE_WINDOW_SEC = 300             # Seconds of flow history kept per source IP
 MAX_ROUNDS       = None           # None = run forever
 ALERT_ONLY       = False          # False = print every row; True = alerts only
-ALERT_LOG        = 'cloudguard_live_alerts.csv'  
+DASHBOARD_URL    = os.environ.get('DASHBOARD_URL', 'http://127.0.0.1:8000/api/alerts/receive/') # Target for Django App
 
 # PATHS (Relative path works for local testing AND EC2 deployment)
 MODEL_DIR        = './cloudguard_v2_models'
@@ -174,7 +175,8 @@ class CloudGuardInferencePipeline:
         return is_anomaly, fused_score, detector_raw_scores
 
     def predict(self, X_raw, feature_names):
-        X_scaled = self.scaler.transform(X_raw[feature_names].values.reshape(1, -1))
+        # Passes the dataframe directly so scikit-learn doesn't throw a missing feature names warning
+        X_scaled = self.scaler.transform(X_raw[feature_names])
         is_anomaly, anomaly_score, detector_scores = self.score_zero_day(X_scaled)
 
         class_pred_enc = self.ensemble.predict(X_scaled)[0]
@@ -395,7 +397,6 @@ def prepare_live_row(raw_row):
 
 # ── CloudWatch Poller ─────────────────────────────────────────────
 logs_client = boto3.client('logs', region_name=REGION)
-alert_rows = []
 
 def fetch_cloudwatch_events(start_ts, end_ts):
     events = []
@@ -439,11 +440,26 @@ def process_events(events):
         
         if threat in ('HIGH', 'CRITICAL'):
             alerts_found += 1
-            alert_rows.append({
-                'log_id': log_id, 'timestamp': ts_formatted, 'src_ip': srcaddr,
-                'threat_level': threat, 'action': action, 'classification': result['classification'],
-                'anomaly_score': score, 'reason': result['reason']
-            })
+
+        # 🚀 NEW: Send EVERY processed event to the dashboard (Normal & Critical)
+        try:
+            # Combine the ML classification and the reason into one detailed string
+            detailed_reason = f"[{result['classification']}] {result['reason']}"
+
+            payload = {
+                "src_ip": srcaddr,
+                "classification": threat,  # <-- Now shows severity level
+                "threat_level": threat,
+                "anomaly_score": float(result['anomaly_score']),
+                "action": action,
+                "reason": detailed_reason,  # <-- Now contains the ML signature + details
+                "bytes_transferred": int(float(raw_row.get('bytes', 0) or 0)),
+                "packets_per_second": float(X_raw['packet_rate'].iloc[0])
+            }
+            # Fire and forget (1-second timeout so it never blocks the poller)
+            requests.post(DASHBOARD_URL, json=payload, timeout=1)
+        except Exception as e:
+            pass  # Fail silently if the dashboard is unreachable
 
         if threat == 'CRITICAL': COLOR = '\033[91m'
         elif threat == 'HIGH': COLOR = '\033[95m'
@@ -465,6 +481,7 @@ if __name__ == "__main__":
     print(" 🛡️ CLOUDGUARD SOC DASHBOARD - L7 HEURISTICS ACTIVE")
     print(f"   Log Group : {LOG_GROUP}")
     print(f"   Interval  : {POLL_INTERVAL}s (Buffer: {CW_DELAY_SEC}s)")
+    print(f"   Dashboard : {DASHBOARD_URL}")
     print("=" * 95)
     print(f"{'LOG ID':<10} | {'TIMESTAMP':<20} | {'SOURCE IP':<15} | {'THREAT':<10} | {'SCORE':<7} | {'ACTION'}")
     print("-" * 95)
@@ -485,9 +502,3 @@ if __name__ == "__main__":
 
     except KeyboardInterrupt:
         print("\n\n🛑 Poller stopped by user (Ctrl+C)")
-        if alert_rows:
-            with open(ALERT_LOG, 'w', newline='') as f:
-                writer = csv.DictWriter(f, fieldnames=alert_rows[0].keys())
-                writer.writeheader()
-                writer.writerows(alert_rows)
-            print(f"💾 Saved {len(alert_rows)} alerts to {ALERT_LOG}")
