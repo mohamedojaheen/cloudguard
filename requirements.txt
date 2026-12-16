@@ -1,0 +1,10 @@
+boto3
+django>=4.2
+joblib
+matplotlib
+numpy
+pandas
+scikit-learn
+seaborn
+torch
+xgboost
