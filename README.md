@@ -180,6 +180,45 @@ Estimated for Frankfurt at on-demand prices (June 2026):
 
 Reserved instances would cut the yearly figure to about $330. For scale, the report estimates entry-level commercial SIEM and NDR options from about $1,800 to well over $24,000 a year.
 
+## The live engine, stage by stage
+
+| Stage | What happens |
+|---|---|
+| Startup | Load all model files once; no disk reads during inference |
+| Poll | Read new CloudWatch events every second, skipping the last 60 seconds so records are complete |
+| Parse | Map each space-delimited record to named fields; drop invalid ones |
+| Session state | Add the flow to its source's history and expire old entries |
+| Features | Build the 31-value vector |
+| Scale | Apply the RobustScaler fitted on normal training traffic |
+| Engine A | Rank-normalised, weighted anomaly score |
+| Engine B | Class and confidence |
+| Decide | The four-case table above |
+| Dispatch | POST to the dashboard with a 1-second timeout, never blocking the loop |
+
+## Dashboard
+
+- Totals for events, critical and normal
+- Top source addresses, and average score per address
+- Live anomaly score line against the 0.99 display threshold
+- Separate feeds for normal and critical activity
+- One email per source per 5 minutes on critical alerts
+- Raw log storage capped at 100 rows
+
+## Goals against outcomes
+
+| Goal set in the proposal | Outcome |
+|---|---|
+| Recognise known attack classes | Met on lab data |
+| Detect at least 60% of unseen behaviour | 8 of 14 live attacks |
+| Alert within 10 seconds | **Not met:** 75 to 100 seconds, set by flow-log delivery |
+| Cut detection and response time by 40% | Not measured |
+| Three automated response actions | **Not built:** verdicts are recommendations, plus email |
+| Run at low cost | About $46 a month estimated |
+
+## Porting to Azure and GCP
+
+A feasibility study found that native flow logs on both clouds omit TCP flags, which nine of the 31 features depend on. The proposal is a host-level **eBPF** agent that captures packet headers, sends them through Pub/Sub or Event Hubs, and rebuilds the same features, so the trained models need no retraining. It has not been implemented.
+
 ## Repository layout
 
 ```
@@ -202,7 +241,7 @@ source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 cd dashboard
 python manage.py migrate
-python manage.py test              # 6 tests
+python manage.py test              # 7 tests
 python manage.py runserver
 ```
 
@@ -239,11 +278,12 @@ It reads the `/cloudguard/flowlogs` log group using your AWS role or `aws config
 | `DJANGO_SECRET_KEY`, `DJANGO_DEBUG`, `DJANGO_ALLOWED_HOSTS` | Set all three before deploying |
 | `USE_POSTGRES`, `DB_*` | Switch from SQLite to PostgreSQL |
 | `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `ALERT_EMAIL_TO` | Email alerts; without a password they print to the console |
-| `AWS_REGION`, `DASHBOARD_URL` | Engine settings |
+| `AWS_REGION`, `DASHBOARD_URL`, `STATE_WINDOW_SEC` | Engine settings (window defaults to 60) |
+| `CLOUDGUARD_API_KEY` | If set on both sides, ingestion requires it in an `X-API-Key` header |
 
 ## Security notes
 
-- The ingestion endpoints have **no authentication**. Keep them on a private network.
+- Set `CLOUDGUARD_API_KEY` to protect the ingestion endpoints. Without it they are open, and the dashboard itself has no login, so keep it on a private network.
 - Model files are pickles: only load files you trust.
 - Alert text is escaped before it reaches the page.
 - Never put credentials in code. Use roles and environment variables.
@@ -253,7 +293,7 @@ It reads the `/cloudguard/flowlogs` log group using your AWS role or `aws config
 - **Lab data.** One environment and one attack day. These results do not show how the models behave on someone else's traffic.
 - **Few attack samples.** 118 in the test set, so small changes move the metrics.
 - **Precision of 0.68** for the anomaly engine: about one alert in three from it alone is a false alarm.
-- **Window mismatch.** Training used a 60-second window; the committed poller keeps 300 seconds of history per source.
+- **State in memory.** Restarting the poller empties every source's history.
 - **AWS constraints.** One-minute aggregation sets the latency floor, rejected flows carry no TCP flags, and some scans are never logged.
 - **Warm-up.** Behavioural features need five flows from a source.
 
