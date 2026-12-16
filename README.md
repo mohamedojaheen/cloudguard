@@ -34,7 +34,7 @@ Rule-based tools miss attacks they have no signature for, and commercial SIEMs a
 ## Architecture
 
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph VPC["AWS VPC"]
         T[Target EC2<br/>e-commerce web app]
     end
