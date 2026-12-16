@@ -37,10 +37,13 @@ REGION           = os.environ.get('AWS_REGION', 'eu-central-1')
 
 POLL_INTERVAL    = 1              # seconds between polling loops
 CW_DELAY_SEC     = 60             # 1-minute delay buffer for CloudWatch ingestion
-STATE_WINDOW_SEC = 300             # Seconds of flow history kept per source IP
+STATE_WINDOW_SEC = int(os.environ.get('STATE_WINDOW_SEC', '60'))  # matches the training window
 MAX_ROUNDS       = None           # None = run forever
 ALERT_ONLY       = False          # False = print every row; True = alerts only
 DASHBOARD_URL    = os.environ.get('DASHBOARD_URL', 'http://127.0.0.1:8000/api/alerts/receive/') # Target for Django App
+
+API_KEY          = os.environ.get('CLOUDGUARD_API_KEY', '')
+API_HEADERS      = {'X-API-Key': API_KEY} if API_KEY else {}
 
 # PATHS (Relative path works for local testing AND EC2 deployment)
 MODEL_DIR        = './cloudguard_v2_models'
@@ -457,7 +460,7 @@ def process_events(events):
                 "packets_per_second": float(X_raw['packet_rate'].iloc[0])
             }
             # Fire and forget (1-second timeout so it never blocks the poller)
-            requests.post(DASHBOARD_URL, json=payload, timeout=1)
+            requests.post(DASHBOARD_URL, json=payload, headers=API_HEADERS, timeout=1)
         except Exception as e:
             pass  # Fail silently if the dashboard is unreachable
 

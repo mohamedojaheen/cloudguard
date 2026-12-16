@@ -5,8 +5,10 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 from django.core.mail import send_mail
 from django.core.cache import cache
+import hmac
 import json
 import logging
+from functools import wraps
 
 from .models import Alert, RawLog
 
@@ -15,12 +17,24 @@ logger = logging.getLogger('cloudguard')
 MAX_RAW_LOGS = 100 
 COOLDOWN_SECONDS = 300  # 5 minutes
 
+
+def require_api_key(view):
+    """Reject ingestion without the shared key, when one is configured."""
+    @wraps(view)
+    def checked(request, *args, **kwargs):
+        expected = settings.INGEST_API_KEY
+        if expected and not hmac.compare_digest(request.headers.get('X-API-Key', '').encode(), expected.encode()):
+            return JsonResponse({"status": "error", "message": "Missing or wrong API key"}, status=401)
+        return view(request, *args, **kwargs)
+    return checked
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Alert ingestion — called by Lambda / local Jupyter pipeline
 # ─────────────────────────────────────────────────────────────────────────────
 
 @csrf_exempt
 @require_http_methods(["POST"])
+@require_api_key
 def receive_alert(request):
     try:
         data = json.loads(request.body)
@@ -83,6 +97,7 @@ def receive_alert(request):
 
 @csrf_exempt
 @require_http_methods(["POST"])
+@require_api_key
 def receive_log(request):
     try:
         data = json.loads(request.body)

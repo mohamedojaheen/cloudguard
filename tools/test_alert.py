@@ -1,6 +1,9 @@
 import json
 import uuid
 import requests
+import os
+
+HEADERS = {'X-API-Key': os.environ['CLOUDGUARD_API_KEY']} if os.environ.get('CLOUDGUARD_API_KEY') else {}
 import time
 import random
 from datetime import datetime, timezone
@@ -44,7 +47,7 @@ def generate_log():
     }
     
     try:
-        requests.post(DJANGO_LOG_URL, json=payload, headers={'Content-Type': 'application/json'})
+        requests.post(DJANGO_LOG_URL, headers=HEADERS, json=payload, headers={'Content-Type': 'application/json'})
         print(f"Log sent: {log_type}")
     except Exception as e:
         pass
@@ -74,7 +77,7 @@ def generate_alert():
     }
 
     try:
-        requests.post(DJANGO_ALERT_URL, json=aws_alert_payload, headers={'Content-Type': 'application/json'})
+        requests.post(DJANGO_ALERT_URL, headers=HEADERS, json=aws_alert_payload, headers={'Content-Type': 'application/json'})
         print(f"*** ALERT SENT: Network Anomaly ({severity}) from {source_ip} ***")
     except Exception as e:
         pass

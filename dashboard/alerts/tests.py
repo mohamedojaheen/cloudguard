@@ -2,7 +2,7 @@ import json
 
 from django.core import mail
 from django.core.cache import cache
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from .models import Alert, RawLog
@@ -35,6 +35,14 @@ class IngestionTests(TestCase):
     def test_lower_severity_sends_no_email(self):
         self.alert(severity="HIGH")
         self.assertEqual(mail.outbox, [])
+
+    @override_settings(INGEST_API_KEY="test-only-key")
+    def test_api_key_is_required_when_configured(self):
+        self.assertEqual(self.alert().status_code, 401)
+        self.assertFalse(Alert.objects.exists())
+        response = self.client.post(reverse("receive_alert"), "{}", content_type="application/json",
+                                    headers={"X-API-Key": "test-only-key"})
+        self.assertEqual(response.status_code, 201)
 
     def test_invalid_json_is_rejected(self):
         self.assertEqual(self.post("receive_alert", "not json").status_code, 400)

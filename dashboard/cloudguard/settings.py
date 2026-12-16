@@ -184,3 +184,6 @@ EMAIL_BACKEND       = ('django.core.mail.backends.smtp.EmailBackend' if EMAIL_HO
                        else 'django.core.mail.backends.console.EmailBackend')
 DEFAULT_FROM_EMAIL  = EMAIL_HOST_USER or 'cloudguard@example.com'
 ALERT_EMAIL_TO      = os.environ.get('ALERT_EMAIL_TO', 'analyst@example.com')
+
+# Set this to require an X-API-Key header on the ingestion endpoints.
+INGEST_API_KEY      = os.environ.get('CLOUDGUARD_API_KEY', '')
