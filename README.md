@@ -51,7 +51,13 @@ flowchart TB
     D --> E[Email on CRITICAL]
 ```
 
-The lab ran in a dedicated VPC with public and private subnets across two availability zones. A small EC2 instance hosted the target web shop; a second ran the engine and the dashboard behind Nginx and Gunicorn. The engine's IAM role could only **read** one CloudWatch log group.
+The target web shop ran on a small EC2 instance inside a dedicated CloudGuard VPC, whose interface produced the flow logs. The engine and dashboard ran on a second instance in the account's default VPC, behind Nginx and Gunicorn, kept apart from the monitored network. The engine's IAM role could only **read** one CloudWatch log group.
+
+### Network topology
+
+![AWS network topology](docs/diagrams/network.png)
+
+<sub>Diagrams on this page come from the project report, with identifiers redacted. Where one differs from the committed code, the code is right.</sub>
 
 ## Data
 
@@ -101,6 +107,8 @@ Ratios are held at zero until a source has produced five flows, so one early pac
 
 With attacks at 1% of traffic, accuracy alone flatters every model; **κ** is the column to read. The DNN was benchmarked but left out of the ensemble. Five-fold cross-validation varied by ±0.0001.
 
+![Engine B voting ensemble](docs/diagrams/engine-b.png)
+
 ## Engine A: anomaly detector
 
 Seven detectors were trained on 20,000 **normal** flows and benchmarked alone. Recall came first, because a missed attack costs more than a false alarm.
@@ -119,6 +127,8 @@ Seven detectors were trained on 20,000 **normal** flows and benchmarked alone. R
 
 **Threshold.** 100 candidates were scored as `recall − 2 × false positive rate`, penalising false alarms double. The result, **0.9945**, gives recall 1.000, precision 0.678, F1 0.808 and a 0.41% false positive rate (174 flagged of 13,780).
 
+![Engine A detector fusion](docs/diagrams/engine-a.png)
+
 ## Hybrid decision logic
 
 | Engine A | Engine B | Verdict | Action |
@@ -129,6 +139,8 @@ Seven detectors were trained on 20,000 **normal** flows and benchmarked alone. R
 | quiet | `Normal` | **LOW** | allow |
 
 The first row is the false-positive brake: Engine A is deliberately aggressive, and a very confident classifier downgrades it without hiding the signal. `DROP` is a recommendation; nothing here changes firewall rules.
+
+![Decision cascade](docs/diagrams/decision-logic.png)
 
 **Checked against the committed models** with hand-made flows:
 
@@ -161,11 +173,19 @@ Seven were caught by the anomaly engine; the Hydra brute force was caught by the
 
 The first three are training-data gaps. The last three are a limit of flow logs themselves: no flow-log-based system can see traffic that is never logged.
 
+### Where the time goes
+
+![Detection latency breakdown](docs/diagrams/latency.png)
+
+<sub>The pipeline measurement was 60 to 70 seconds; end-to-end timing during attack tests was 75 to 100.</sub>
+
 ## Design history
 
 The first working design was serverless: Lambda for features, SageMaker for inference, DynamoDB for state. It was **abandoned** because attack traffic consistently scored *lower* than normal traffic, traced to missing TCP flags on rejected flows and to session features that stateless functions could not compute consistently.
 
 The current design (v3.0) is one long-running poller with in-memory state. It is simpler, behaves like the training pipeline, and removes the Lambda and SageMaker bills.
+
+![Serverless design compared with the local poller](docs/diagrams/serverless-vs-poller.png)
 
 ## Running cost
 
@@ -194,6 +214,8 @@ Reserved instances would cut the yearly figure to about $330. For scale, the rep
 | Engine B | Class and confidence |
 | Decide | The four-case table above |
 | Dispatch | POST to the dashboard with a 1-second timeout, never blocking the loop |
+
+![Execution flow of poller.py](docs/diagrams/poller.png)
 
 ## Dashboard
 
